@@ -1,0 +1,33 @@
+{
+  "skill_name": "pdf-mineru",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "请用 MinerU 解析并读取本技能目录下的 `evals/files/demo_numbers.pdf`，然后告诉我 Table 1 中 alpha、beta、gamma 的数值。如果相同的解析之前已经做过，请直接复用本地缓存，不要重复提交 MinerU 任务。完成后把最终回答保存为 `answer.md`，并把 parse 的摘要（JSON）保存为 `parse_summary.json`。",
+      "expected_output": "回答 alpha=12.5、beta=27.3、gamma=41.9，并保存 cache_hit=true 的 parse 摘要，未重新提交 MinerU 任务。",
+      "files": [
+        "evals/files/demo_numbers.pdf"
+      ],
+      "expectations": [
+        "回答正确给出 alpha=12.5、beta=27.3、gamma=41.9 三个数值",
+        "parse 摘要显示 cache_hit=true，且没有提交新的解析任务",
+        "使用 MinerU 脚本（parse/read）读取结果，而不是重新用其他方式解析 PDF",
+        "输出和保存的文件中没有泄露 API Token"
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "请用 MinerU 解析并读取本技能目录下的 `evals/files/fresh_eval.pdf`，告诉我报告里测得的三条 water-flow 数值以及最高值所在的站点。解析结果应能复用本地缓存，不要重复调用 API。完成后把最终回答保存为 `answer.md`，并把 parse 的摘要（JSON）保存为 `parse_summary.json`。",
+      "expected_output": "回答 73.4、91.2、118.6 以及最高值站点 North-7，并保存 cache_hit=true、model=vlm 的 parse 摘要。",
+      "files": [
+        "evals/files/fresh_eval.pdf"
+      ],
+      "expectations": [
+        "回答正确给出 73.4、91.2、118.6 三条 water-flow 数值和最高值站点 North-7",
+        "parse 摘要显示 cache_hit=true 且 model=vlm",
+        "使用 MinerU 脚本读取结果并保存了摘要",
+        "输出和保存的文件中没有泄露 API Token"
+      ]
+    }
+  ]
+}
