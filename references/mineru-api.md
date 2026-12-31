@@ -9,7 +9,7 @@
 - Base URL：`https://mineru.net`
 - 所有 API 请求带 `Authorization: Bearer <token>`，`Content-Type: application/json`。
 - Token 创建：<https://mineru.net/apiManage/token>。有效期和配额以官网为准。
-- 文件大小：≤ 200MB；页数：≤ 600 页；单次批量申请链接 ≤ 200 个文件（本技能一次只传一个文件）。
+- 文件大小：≤ 200MB；页数：按账号/服务端实际限制为准（官方文档页有写 ≤600 页也有写 ≤200 页，实测不少账号单次超过 200 页即报 `-60006`，宜按实际报错调整分段）；单次批量申请链接 ≤ 200 个文件（本技能一次只传一个文件）。
 - 支持文件类型：PDF、图片（png/jpg/jpeg/jp2/webp/gif/bmp）、DOC/DOCX、PPT/PPTX；HTML 源文件必须用 `MinerU-HTML` 模型，不能导出额外格式。
 - 网络提示：文档指出 GitHub、AWS 等国外 URL 可能请求超时（URL 模式）；本技能用本地上传，不依赖远程 URL。
 - 文档当前描述：每个账号每天 2000 页最高优先级解析额度，超出后优先级降低（可能调整）。
@@ -84,6 +84,7 @@
 | `file_name` | 文件名 |
 | `state` | `waiting-file`、`pending`、`running`、`converting`、`done`、`failed` |
 | `full_zip_url` | `done` 时的结果 ZIP 下载链接 |
+| `err_code` | `failed` 时可能返回的错误码（如页数超限 `-60006`，可能为数字或字符串，不保证总有） |
 | `err_msg` | `failed` 时的错误信息 |
 | `data_id` | 提交时传入的 data_id |
 | `extract_progress.extracted_pages` / `total_pages` | `running` 时的页进度 |
@@ -121,7 +122,7 @@ URL 批量模式为 `POST /api/v4/extract/task/batch`，查询仍用 `/api/v4/ex
 | `-60003` | 文件读取失败：文件损坏，重新上传 |
 | `-60004` | 空文件 |
 | `-60005` | 文件大小超出限制（>200MB） |
-| `-60006` | 文件页数超出限制（>600 页） |
+| `-60006` | 文件页数超出单次限制（不一定到 600 页，部分账号/接口为 200 页）。不要 `--force` 原样重跑：PDF 用 `--pages` 按实际上限分段（注意分段 `page_idx` 重编号），非 PDF 外部拆分文件；详见 `../SKILL.md` 的「长 PDF 与页数超限」 |
 | `-60007` | 模型服务暂时不可用 |
 | `-60008` | 文件读取超时（URL 模式） |
 | `-60009` | 任务提交队列已满 |

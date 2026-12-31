@@ -101,6 +101,47 @@ def log_error(message):
     print("[mineru] ERROR: " + message, file=sys.stderr, flush=True)
 
 
+PAGE_LIMIT_HINT_MARKER = "页数超限分段建议"
+PAGE_LIMIT_HINT = (
+    "\n[" + PAGE_LIMIT_HINT_MARKER + "] 上游单次页数上限按账号限制（常见为 200 页，部分文档页写 600 页，"
+    "以服务端实际返回为准）。本脚本不会自动分片合并，整篇重跑或加 --force 仍会撞同一上限。"
+    "若是 PDF：改用 --pages 按连续页码分段解析，每段不超过实际上限（例如每段 200 页：--pages \"1-200\"、"
+    "--pages \"201-400\"、--pages \"401-500\"；先确认文档总页数，不要无界尝试后续段）。"
+    "每段参数不同会各自缓存、互不影响；同一段重跑或继续读取时必须带上同一个 --pages 才命中该段缓存。"
+    "注意：云端对 --pages 选出的页子集会把 content_list.json 里的 page_idx 从 0 重新编号——"
+    "连续段 \"A-B\" 的原书 1 基物理页码 = A + page_idx（非连续段用升序所选页码列表的第 page_idx+1 项）。"
+    "引用页码时必须换算回原书页码并说明是分段局部结果，不要把 page_idx=0 当成原书第 1 页。"
+    "若是 DOC/DOCX/PPT/PPTX 等非 PDF：--pages 不可靠且本地页数未知，请在外部拆成较小文件"
+    "（PDF 每份不超过页数上限）后分别传文件路径解析。"
+    "若当前环境规则要求用 DSH 插件 read_pdf/async_parse_pdf 读取 PDF，请遵守规则改用原生工具"
+    "（插件 0.4.0+ 已自动分段合并）。")
+
+
+def is_page_limit_failure(exc):
+    """Recognize upstream per-request page-count limits on API or task errors."""
+    if not isinstance(exc, (ApiError, TaskFailed)):
+        return False
+    code = getattr(exc, "code", None)
+    if code is not None and str(code).strip() == "-60006":
+        return True
+    text = str(exc)
+    if "code=-60006" in text:
+        return True
+    lower = text.lower()
+    if re.search(r"页数.{0,8}(?:超过|超出|上限)|页数限制|too many pages", text, re.I):
+        return True
+    return bool(re.search(
+        r"page\s*(count\s*)?limit\s*(is\s*)?(exceeded|reached)|exceed\w*\s+(?:the\s+|max(?:imum)?\s+)?pages?\b",
+        lower))
+
+
+def format_error_output(exc):
+    message = str(exc)
+    if PAGE_LIMIT_HINT_MARKER not in message and is_page_limit_failure(exc):
+        return message + PAGE_LIMIT_HINT
+    return message
+
+
 def utc_now():
     return datetime.datetime.now(datetime.timezone.utc).replace(
         microsecond=0).isoformat()
@@ -589,11 +630,12 @@ def api_query_standard(batch_id, file_name, token):
         item = results[0]
     if item is None:
         return {"state": "pending", "progress": None, "zip_url": None,
-                "err_msg": ""}
+                "err_msg": "", "err_code": None}
     return {
         "state": item.get("state") or "pending",
         "zip_url": item.get("full_zip_url"),
         "err_msg": item.get("err_msg") or "",
+        "err_code": item.get("err_code"),
         "progress": item.get("extract_progress"),
     }
 
@@ -847,7 +889,9 @@ def drive_task(entry, task, path, token, args):
         if state == "failed":
             error_message = info.get("err_msg") or "未知原因"
             remove_file(entry / "task.json")
-            raise TaskFailed("MinerU 解析失败：%s" % error_message)
+            raise TaskFailed(
+                "MinerU 解析失败：%s" % error_message,
+                code=info.get("err_code"))
 
         progress_text = _progress_text(task.get("progress"))
         if (state, progress_text) != last_logged:
@@ -953,6 +997,8 @@ def pending_summary(path, file_hash, cache_dir, entry, state, task, progress):
 
 
 def format_task_failure(exc, model):
+    if is_page_limit_failure(exc):
+        return MineruError(str(exc) + PAGE_LIMIT_HINT)
     message = str(exc)
     lower = message.lower()
     if model == "vlm" and ("retry limit" in lower or "replace the file" in lower):
@@ -1405,7 +1451,7 @@ def main(argv=None):
     try:
         return args.func(args)
     except MineruError as exc:
-        log_error(str(exc))
+        log_error(format_error_output(exc))
         return 1
     except KeyboardInterrupt:
         print(
